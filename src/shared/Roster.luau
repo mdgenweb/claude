@@ -4,6 +4,8 @@
 local Config = require(script.Parent.Config)
 
 export type Rapper = {
+	image: string?, -- rbxassetid for a meme portrait (else animated initials badge)
+	anim: string, -- signature idle animation on the draw card
 	id: string,
 	name: string,
 	tagline: string,
@@ -55,11 +57,57 @@ local RAW: { { any } } = {
 	{ "Eclipse", "BLOCKED OUT THE SUN", "Moon Labels", "Mythic", "6666668" },
 	{ "The Final Verse", "NOBODY RAPS AFTER HIM", "Last Word", "Mythic", "7866657" },
 	{ "Supernova Slim", "EXPLODED THE CHARTS", "Orbit Ent.", "Mythic", "8578576" },
+	{ "Lil Stapler", "CLICKS ON EVERY BEAT", "Office Gang", "Common", "4342452" },
+	{ "MC Microwave", "BEEPS AT 3AM", "Kitchen Crew", "Common", "3443353" },
+	{ "Big Couch", "NEVER LEAVES THE STUDIO", "Living Room Ent.", "Common", "3334234" },
+	{ "Lil Homework", "DUE TOMORROW", "School Daze", "Common", "4523222" },
+	{ "Kid Cardboard", "FOLDS UNDER PRESSURE", "Box Gang", "Common", "3324131" },
+	{ "Lil Lag", "800 PING FLOW", "Dial-Up", "Common", "2343464" },
+	{ "Baby Bluetooth", "DISCONNECTS MID-VERSE", "Dial-Up", "Common", "5333345" },
+	{ "Yung Bacon", "DEFAULT AVATAR, BIG DREAMS", "Noob Nation", "Common", "4334546" },
+	{ "Sir Skip-Intro", "ALL HOOK NO VERSE", "Speedrun Ent.", "Common", "6262433" },
+	{ "MC Moist", "SWEATS EVERY BATTLE", "Gym Rats", "Common", "4443514" },
+	{ "Uncle Rhymes", "THANKSGIVING FREESTYLER", "Family Reunion", "Common", "3633424" },
+	{ "DJ Dial Tone", "BEEEEEEEEP", "Dial-Up", "Common", "2232223" },
+	{ "NPC Nate", "REPEATS ONE LINE FOREVER", "Background Ent.", "Rare", "4444444" },
+	{ "Mewing Marcus", "JAWLINE DOES THE TALKING", "Glow Up Inc.", "Rare", "3446387" },
+	{ "Rizzlord Rex", "W RIZZ, L LYRICS", "Charm School", "Rare", "5265485" },
+	{ "Sigma Steve", "NEVER SMILES, NEVER MISSES", "Grindset", "Rare", "6545537" },
+	{ "Lil Aura Farmer", "+1000 AURA PER BAR", "Aura Farm", "Rare", "4446259" },
+	{ "Captain Copium", "\"I WON THAT BATTLE\"", "Cope Records", "Rare", "5456451" },
+	{ "Yung Delulu", "THINKS HE'S PLATINUM", "Dream Big Ent.", "Rare", "6343366" },
+	{ "Grim Flow", "BARS FROM THE AFTERLIFE", "Graveyard Shift", "Rare", "6646345" },
+	{ "Chef Bars-dee", "COOKS EVERY BEAT", "Kitchen Crew", "Epic", "6766546" },
+	{ "Lil Crypto", "UP 1000%, DOWN 1001%", "Blockchain Boyz", "Epic", "5378363" },
+	{ "Brainrot Baron", "TERMINALLY ONLINE", "Feed Lords", "Epic", "7447566" },
+	{ "Doctor Diss", "PRESCRIBES L's", "Clinic Cyphers", "Epic", "5657945" },
+	{ "Pharaoh Flow", "BURIED WITH HIS PLAQUES", "Pyramid Ent.", "Epic", "7556476" },
+	{ "Neon Ninja", "SILENT BUT DEADLY BARS", "Shadow Dojo", "Epic", "8554556" },
+	{ "Sergeant Subwoofer", "RATTLES EVERY WINDOW", "Subwoofer Inc.", "Epic", "5486655" },
+	{ "Sigma Supreme", "THE GRINDSET NEVER STOPS", "Grindset", "Legendary", "6666758" },
+	{ "Ohio Overlord", "ONLY IN OHIO", "Cornfield Kings", "Legendary", "7577666" },
+	{ "Cosmic Kingpin", "RAPS IN ZERO GRAVITY", "Orbit Ent.", "Legendary", "8666567" },
+	{ "Aura Emperor", "INFINITE AURA, ZERO EFFORT", "Aura Farm", "Legendary", "5565589" },
+	{ "Meme Lord Supreme", "BREAKS THE INTERNET WEEKLY", "Feed Lords", "Mythic", "7676888" },
+	{ "Glitch King", "EXISTS BETWEEN FRAMES", "Dial-Up", "Mythic", "9567677" },
+	{ "God Of Bars", "WROTE THE FIRST RHYME", "Last Word", "Mythic", "8977669" },
 	-- Packs (only in your draws if you own the pack)
 	{ "Coastline Kingpin", "SUNSET ON EVERY FLOW", "Westside Pack", "Mythic", "8677677", "Westside" },
 	{ "Palm Tree Prophet", "SAW EVERY HIT COMING", "Westside Pack", "Mythic", "7587768", "Westside" },
 	{ "Basement Oracle", "NEVER LEFT THE STUDIO", "Underground Pack", "Mythic", "7966567", "Underground" },
 	{ "Subway Phantom", "BARS FASTER THAN THE TRAIN", "Underground Pack", "Mythic", "9677586", "Underground" },
+}
+
+-- Meme portraits uploaded to Roblox (ForgeGUI). Add more ids here as they are made.
+local IMAGES: { [string]: string } = {
+	yungtoast = "rbxassetid://129105358121054",
+	yungbacon = "rbxassetid://75754925709363",
+}
+local ANIMS = { "bounce", "wobble", "float", "shake", "spin", "pulse" }
+local ANIM_OVERRIDE: { [string]: string } = {
+	lillag = "glitch", glitchking = "glitch", npcnate = "still", kidstatic = "glitch",
+	eclipse = "float", godofbars = "float", sigmasupreme = "still", sigmasteve = "still",
+	memelordsupreme = "spin", tinytremor = "shake", lilthunder = "shake",
 }
 
 local STAT_KEYS = { "FLOW", "LYRICS", "DELIVERY", "HITS", "BEEF", "DRIP", "AURA" }
@@ -100,6 +148,8 @@ for i, row in RAW do
 		crew = crew,
 		rarity = rarity,
 		pack = row[6],
+		image = IMAGES[id],
+		anim = ANIM_OVERRIDE[id] or ANIMS[(i % #ANIMS) + 1],
 		color = rarityColor[rarity],
 		stats = stats,
 		overall = overall,

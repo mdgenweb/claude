@@ -120,6 +120,10 @@ function UI.button(props: { [string]: any }, onClick: () -> ()): TextButton
 		TweenService:Create(scale, TweenInfo.new(0.12), { Scale = 1 }):Play()
 	end)
 	b.Activated:Connect(function()
+		local okAudio, Audio = pcall(require, script.Parent:FindFirstChild("Audio") :: ModuleScript)
+		if okAudio then
+			(Audio :: any).play("Click")
+		end
 		scale.Scale = 0.88
 		TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 		onClick()

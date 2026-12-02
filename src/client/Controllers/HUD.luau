@@ -4,6 +4,7 @@ local UI = require(script.Parent.UI)
 local State = require(script.Parent.State)
 local Panels = require(script.Parent.Panels)
 local Net = require(script.Parent.Net)
+local Audio = require(script.Parent.Audio)
 
 local S = UI.S
 local HUD = {}
@@ -50,6 +51,7 @@ local function refresh()
 	end)
 	if target > from and from > 0 then
 		UI.pop(creditsLabel, 0.3)
+		Audio.play("Coins")
 	end
 	streakLabel.Text = ("STREAK %d  |  W %d  L %d"):format(p.streak, p.wins, p.losses)
 	spinBadge.Text = tostring(p.spins)

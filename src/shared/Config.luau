@@ -89,6 +89,28 @@ Config.Products = {
 	{ key = "StreakSaver", id = 0, price = 45, name = "Streak Saver", desc = "Keep the streak you just lost" },
 } :: { ProductDef }
 
+-- Sounds: Roblox-licensed libraries (Roblox / ProSoundEffects / APM), usable in any experience.
+Config.Sounds = {
+	Click = { id = 15675059323, volume = 0.6 },
+	Whoosh = { id = 15674975792, volume = 0.5 },
+	Draw = { id = 1846552051, volume = 0.7 }, -- DJ scratch
+	Place = { id = 1837830314, volume = 0.8 }, -- thump
+	Tick = { id = 1839847326, volume = 0.5 },
+	Vs = { id = 1843519314, volume = 0.7 }, -- bass drop hit
+	Mythic = { id = 1843519314, volume = 1 },
+	Legendary = { id = 9119447936, volume = 0.8 }, -- sparkle chimes
+	Epic = { id = 9114630316, volume = 0.5 }, -- gong
+	CatWin = { id = 9113849492, volume = 0.7 }, -- coins jingle
+	CatLose = { id = 9113263649, volume = 0.6 }, -- balloon pop
+	Showdown = { id = 9114630316, volume = 0.8 },
+	Victory = { id = 1836473422, volume = 0.8 },
+	Crowd = { id = 9112766203, volume = 0.6 },
+	Defeat = { id = 1845298408, volume = 0.7 },
+	Coins = { id = 9113704038, volume = 0.6 },
+}
+Config.Music = { 1838028467, 9047105533, 9044508438, 1838489774 } -- lobby rotation (APM)
+Config.MatchMusic = 1843492223
+
 -- Style: viral cartoon look, thick black outlines everywhere.
 Config.Style = {
 	Font = Enum.Font.FredokaOne,

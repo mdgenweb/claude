@@ -9,6 +9,7 @@ local UI = require(script.Parent.UI)
 local State = require(script.Parent.State)
 local Net = require(script.Parent.Net)
 local Panels = require(script.Parent.Panels)
+local Audio = require(script.Parent.Audio)
 
 local S = UI.S
 local Draft = {}
@@ -82,6 +83,7 @@ local function intro(c: Ctx)
 	task.wait(0.7)
 	local vs = UI.text({ Text = "VS", Size = UDim2.fromOffset(200, 120), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.51), TextColor3 = S.Yellow, Stroke = 7, Rotation = -8, ZIndex = 33, Parent = layer })
 	UI.pop(vs, 0.35)
+	Audio.play("Vs")
 	UI.shake(layer, 10, 0.25)
 	task.wait(0.4)
 	nameCard(if c.you == 1 then 2 else 1, false)
@@ -180,6 +182,95 @@ local function updateOdds(c: Ctx)
 	UI.tween(c.oddsFill, 0.4, { Size = UDim2.fromScale(p, 1), BackgroundColor3 = S.Red:Lerp(S.Green, p) })
 end
 
+-- ===== Signature idle animations (per rapper) =====
+local function animate(obj: GuiObject, kind: string)
+	local basePos, baseRot = obj.Position, obj.Rotation
+	local sc = obj:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+	sc.Parent = obj
+	task.spawn(function()
+		local t0 = os.clock()
+		while obj.Parent do
+			local t = os.clock() - t0
+			if kind == "bounce" then
+				obj.Position = basePos + UDim2.fromOffset(0, -math.abs(math.sin(t * 5)) * 14)
+			elseif kind == "wobble" then
+				obj.Rotation = baseRot + math.sin(t * 6) * 8
+			elseif kind == "float" then
+				obj.Position = basePos + UDim2.fromOffset(0, math.sin(t * 2) * 8)
+				obj.Rotation = baseRot + math.sin(t * 1.3) * 3
+			elseif kind == "shake" then
+				obj.Position = basePos + UDim2.fromOffset(math.random(-3, 3), math.random(-3, 3))
+			elseif kind == "spin" then
+				obj.Rotation = baseRot + t * 90
+			elseif kind == "pulse" then
+				sc.Scale = 1 + math.sin(t * 8) * 0.05
+			elseif kind == "glitch" then
+				if math.random() < 0.12 then
+					obj.Position = basePos + UDim2.fromOffset(math.random(-10, 10), 0)
+					obj.Rotation = baseRot + math.random(-6, 6)
+				else
+					obj.Position, obj.Rotation = basePos, baseRot
+				end
+			end
+			task.wait()
+		end
+	end)
+end
+
+-- ===== Rarity reveal sequences (play before the card shows) =====
+local function rarityIntro(c: Ctx, rarity: string, color: Color3)
+	if rarity == "Common" then
+		Audio.play("Draw")
+		return
+	end
+	local layer = UI.frame({ Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 28, Parent = c.root })
+	if rarity == "Rare" then
+		Audio.play("Whoosh")
+		local flash = UI.frame({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = color, BackgroundTransparency = 0.5, ZIndex = 28, Parent = layer })
+		UI.tween(flash, 0.35, { BackgroundTransparency = 1 })
+		task.wait(0.25)
+	elseif rarity == "Epic" then
+		Audio.play("Epic")
+		for i = 1, 3 do
+			local ring = UI.frame({ Size = UDim2.fromOffset(40, 40), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.35), BackgroundTransparency = 1, ZIndex = 29, Parent = layer })
+			UI.corner(ring, 999)
+			UI.stroke(ring, 6, color)
+			task.delay(i * 0.08, function()
+				UI.tween(ring, 0.5, { Size = UDim2.fromOffset(700, 700) })
+			end)
+		end
+		task.wait(0.45)
+	elseif rarity == "Legendary" then
+		Audio.play("Legendary")
+		local sweep = UI.frame({ Size = UDim2.new(0.25, 0, 1.6, 0), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(-0.2, 0.5), Rotation = 20, BackgroundColor3 = S.Yellow, BackgroundTransparency = 0.35, ZIndex = 29, Parent = layer })
+		UI.tween(sweep, 0.55, { Position = UDim2.fromScale(1.2, 0.5) }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+		local txt = UI.text({ Text = "LEGENDARY!", Size = UDim2.fromOffset(600, 100), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.35), TextColor3 = S.Yellow, Stroke = 7, Rotation = -6, ZIndex = 30, Parent = layer })
+		UI.pop(txt, 0.3)
+		UI.burst(layer, UDim2.fromScale(0.5, 0.35), S.Yellow, 30)
+		task.wait(0.75)
+	elseif rarity == "Mythic" then
+		local dark = UI.frame({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0, ZIndex = 28, Parent = layer })
+		task.wait(0.35)
+		Audio.play("Mythic")
+		for _ = 1, 3 do
+			dark.BackgroundColor3 = S.Red
+			task.wait(0.06)
+			dark.BackgroundColor3 = Color3.new(0, 0, 0)
+			task.wait(0.06)
+		end
+		local txt = UI.text({ Text = "MYTHIC", Size = UDim2.fromOffset(800, 160), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.4), TextColor3 = S.Red, Stroke = 9, Rotation = 4, ZIndex = 30, Parent = layer })
+		UI.pop(txt, 0.25)
+		UI.shake(c.root, 18, 0.5)
+		task.wait(0.6)
+		UI.tween(dark, 0.3, { BackgroundTransparency = 1 })
+		UI.tween(txt, 0.3, { TextTransparency = 1 })
+		task.wait(0.2)
+	end
+	task.delay(0.5, function()
+		layer:Destroy()
+	end)
+end
+
 -- ===== Draw card =====
 local function showCard(c: Ctx, id: string, side: number)
 	for _, ch in c.card:GetChildren() do
@@ -192,6 +283,10 @@ local function showCard(c: Ctx, id: string, side: number)
 		return
 	end
 	local col = r.color
+	rarityIntro(c, r.rarity, col)
+	if ctx ~= c or c.current ~= id then
+		return
+	end
 	-- rotating rays behind the portrait
 	local rays = UI.frame({ Size = UDim2.fromOffset(300, 300), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.3), BackgroundTransparency = 1, Parent = c.card })
 	for i = 1, 8 do
@@ -208,8 +303,20 @@ local function showCard(c: Ctx, id: string, side: number)
 	UI.corner(portrait, 95)
 	UI.stroke(portrait, 6)
 	UI.gradient(portrait, col:Lerp(Color3.new(1, 1, 1), 0.35), col:Lerp(Color3.new(0, 0, 0), 0.3))
-	UI.text({ Text = "🎤", Size = UDim2.fromScale(0.35, 0.35), Position = UDim2.fromScale(0.6, 0.02), Stroke = 0, Parent = portrait })
-	UI.text({ Text = initials(r.name), Size = UDim2.fromScale(0.7, 0.55), Position = UDim2.fromScale(0.15, 0.24), Stroke = 6, Parent = portrait })
+	if r.image then
+		local img = Instance.new("ImageLabel")
+		img.BackgroundTransparency = 1
+		img.Size = UDim2.fromScale(0.94, 0.94)
+		img.Position = UDim2.fromScale(0.03, 0.03)
+		img.Image = r.image
+		img.ScaleType = Enum.ScaleType.Crop
+		img.Parent = portrait
+		UI.corner(img, 999)
+	else
+		UI.text({ Text = "🎤", Size = UDim2.fromScale(0.35, 0.35), Position = UDim2.fromScale(0.6, 0.02), Stroke = 0, Parent = portrait })
+		UI.text({ Text = initials(r.name), Size = UDim2.fromScale(0.7, 0.55), Position = UDim2.fromScale(0.15, 0.24), Stroke = 6, Parent = portrait })
+	end
+	animate(portrait, r.anim)
 	UI.text({ Text = string.upper(r.rarity), Size = UDim2.fromOffset(200, 26), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.3, 92), TextColor3 = col, Parent = c.card })
 	UI.text({ Text = r.tagline, Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromScale(0, 0.56), TextColor3 = S.Yellow, Parent = c.card })
 	local nm = UI.text({ Text = string.upper(r.name), Size = UDim2.new(1, 0, 0, 64), Position = UDim2.fromScale(0, 0.62), Stroke = 5, Parent = c.card })
@@ -358,7 +465,14 @@ local function onStart(data: any)
 			local frac = left / Config.Match.PickSeconds
 			c.timerBar.Size = UDim2.fromScale(frac, 1)
 			c.timerBar.BackgroundColor3 = S.Red:Lerp(S.Green, frac)
-			c.timerText.Text = tostring(math.ceil(left))
+			local secs = math.ceil(left)
+			if c.timerText.Text ~= tostring(secs) then
+				c.timerText.Text = tostring(secs)
+				if secs <= 5 and secs > 0 and c.myTurn then
+					Audio.play("Tick", 1 + (5 - secs) * 0.08)
+					UI.pop(c.timerText, 0.2)
+				end
+			end
 		end
 	end)
 	intro(c)
@@ -385,6 +499,7 @@ local function onPlaced(d: any)
 		return
 	end
 	c.boards[d.side][d.cat] = d.rapper
+	Audio.play("Place")
 	c.current = nil
 	c.myTurn = false
 	c.deadline = 0
@@ -429,6 +544,7 @@ local function onShowdown()
 	c.timerText.Text = ""
 	local big = UI.text({ Text = "SHOWDOWN", Size = UDim2.fromOffset(560, 110), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), TextColor3 = S.Yellow, Stroke = 7, Rotation = -4, ZIndex = 30, Parent = c.root })
 	UI.pop(big, 0.4)
+	Audio.play("Showdown")
 	UI.shake(c.root, 10, 0.3)
 	task.delay(1.1, function()
 		big:Destroy()
@@ -463,6 +579,11 @@ local function onReveal(d: any)
 		if cat.key == d.cat then
 			catLabel = cat.label
 		end
+	end
+	if winnerSide == c.you then
+		Audio.play("CatWin", 1 + myTally * 0.05)
+	elseif winnerSide ~= 0 then
+		Audio.play("CatLose")
 	end
 	local verdict = if winnerSide == c.you then "YOU MOG " elseif winnerSide == 0 then "TIE IN " else "THEY TAKE "
 	c.prompt.Text = verdict .. catLabel
@@ -504,11 +625,14 @@ local function onEnd(d: any)
 		UI.pop(cr, 0.6)
 	end
 	if won then
+		Audio.play("Victory")
+		Audio.play("Crowd")
 		UI.burst(layer, UDim2.fromScale(0.5, 0.38), S.Yellow, 40)
 		UI.shake(c.root, 12, 0.4)
 	else
-		local p = State.profile
-		local _ = p
+		if not draw then
+			Audio.play("Defeat")
+		end
 		-- Streak Saver is offered only at the moment it matters (and only if there was a streak).
 		task.delay(0.8, function()
 			local prof = State.profile
