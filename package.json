@@ -1,0 +1,23 @@
+{
+  "name": "yolk-ho",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Yolk Ho! \u2014 sail a long sea, snatch eggs, hatch sea pets, raid rival docks.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview",
+    "shots": "node tools/playtest.cjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "typescript": "5.9.3",
+    "vite": "8.3.8",
+    "vite-plugin-singlefile": "2.3.4"
+  }
+}
