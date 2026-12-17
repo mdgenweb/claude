@@ -1,12 +1,12 @@
-// Input: WASD/arrows tank steering, E interact, 1-3 tools, Space pump; mouse-drag orbit + wheel zoom;
-// touch: left virtual stick (camera-relative heading), right-side drag to orbit, on-screen buttons.
+// Input: W/Space/Up pull the slingshot (release = launch, hold = auto-fire), A/D aim, S brake; E interact,
+// 1-3 tools; mouse-drag orbit + wheel zoom; touch: left stick aims (push far = auto-launch), LAUNCH button.
 import { clamp } from '../core/math';
 
-export type Action = 'interact' | 'tool1' | 'tool2' | 'tool3' | 'pump' | 'menu' | 'shop' | 'index' | 'pets' | 'cargo';
+export type Action = 'interact' | 'tool1' | 'tool2' | 'tool3' | 'launch' | 'menu' | 'shop' | 'index' | 'pets' | 'cargo';
 
 const KEYMAP: Record<string, Action> = {
   KeyE: 'interact', KeyF: 'interact', Enter: 'interact',
-  Digit1: 'tool1', Digit2: 'tool2', Digit3: 'tool3', Space: 'pump',
+  Digit1: 'tool1', Digit2: 'tool2', Digit3: 'tool3', Space: 'launch', KeyW: 'launch', ArrowUp: 'launch', KeyZ: 'launch',
   Escape: 'menu', KeyB: 'shop', KeyI: 'index', KeyP: 'pets', KeyC: 'cargo',
 };
 
@@ -90,10 +90,10 @@ export class Input {
     st.knob.style.transform = `translate(${s.x * 56}px, ${s.y * 56}px)`;
   }
 
-  /** Keyboard axes: throttle (W/S) and steer (D = +1 right). */
+  /** Keyboard axes: throttle (+1 = pulling the slingshot, -1 = brake) and steer (D = +1 right). */
   axes() {
     const k = this.keys;
-    const up = k.has('KeyW') || k.has('ArrowUp') || k.has('KeyZ');
+    const up = this.held.has('launch');
     const dn = k.has('KeyS') || k.has('ArrowDown');
     const lf = k.has('KeyA') || k.has('ArrowLeft') || k.has('KeyQ');
     const rt = k.has('KeyD') || k.has('ArrowRight');

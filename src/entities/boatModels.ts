@@ -8,7 +8,7 @@ import { clothGeometry, clothMaterial, type ClothUniforms } from './cloth';
 import { buildHull, type HullOpts } from './hull';
 
 export interface Scheme { a: number; b: number; sail: number; sailB: number; flag: number }
-export interface AnimCtx { t: number; dt: number; speed: number; sf: number; throttle: number; steer: number; yaw: number; lean: number; wind: number }
+export interface AnimCtx { t: number; dt: number; speed: number; sf: number; throttle: number; steer: number; yaw: number; lean: number; wind: number; charge: number; air: number }
 export interface BoatModel {
   root: THREE.Group;
   captain: Captain;

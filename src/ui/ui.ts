@@ -58,6 +58,8 @@ export class UI {
     return b;
   }
 
+  private slingSeen = 0;
+
   private build() {
     const r = this.root, g = this.g;
     const left = h('div'); left.id = 'left'; r.append(left);
@@ -70,7 +72,7 @@ export class UI {
     this.btn('side reb', `${ICON.rebirth}<span class="o">Rebirth</span>`, () => this.open('rebirth'), left).append(this.el.rebBadge);
 
     const stats = h('div'); stats.id = 'stats'; r.append(stats);
-    const sp = h('div', 'pill spd o', `<div class="ic">${ICON.bolt}</div><b data-k="spd">0</b><span class="sub" data-k="spdsub"></span>`);
+    const sp = h('div', 'pill spd o', `<div class="ic">${ICON.sling}</div><b data-k="spd">0</b><span class="sub" data-k="spdsub"></span>`);
     const plus = this.btn('plus', '+', () => { this.tab = 'mill'; this.open('shop'); }, sp);
     plus.title = 'Upgrade Current Mill';
     stats.append(sp);
@@ -93,8 +95,10 @@ export class UI {
     const toasts = h('div'); toasts.id = 'toasts'; r.append(toasts); this.el.toasts = toasts;
     const board = h('div', '', '<h4>Money/s</h4><div data-k="board"></div>'); board.id = 'board'; r.append(board);
     const vig = h('div'); vig.id = 'vig'; r.append(vig); this.el.vig = vig;
-    const pump = h('div', '', '<div class="t o">Hold <span class="key">W</span> to train · <span class="key">Space</span> on the beat = ×3</div><div class="bar"><div class="zone"></div><div class="mark" data-k="mark"></div></div>');
-    pump.id = 'pump'; r.append(pump); this.el.pump = pump;
+    const sling = h('div', '', '<div class="lbl o">POWER</div><div class="tube"><div class="fill" data-k="slfill"></div><div class="gold"><span>PERFECT</span></div><div class="tick" data-k="sltick"></div></div><div class="pct o" data-k="slpct"></div>');
+    sling.id = 'sling'; r.append(sling); this.el.sling = sling;
+    const mh = h('div', 'o', 'Launch in the current to train <b>Power</b> · release in <span class="g">gold</span> = ×3');
+    mh.id = 'millhint'; r.append(mh); this.el.millhint = mh;
     const card = h('div', '', `<h3>2× Egg Hatch</h3><p>Eggs hatch twice as fast for 5 minutes!</p>`); card.id = 'card'; r.append(card); this.el.card = card;
     this.btn('', 'Claim!', () => { g.claimCard(); this.showCard(false); }, card);
 
@@ -102,7 +106,11 @@ export class UI {
     this.stickBase = h('div'); this.stickBase.id = 'stick'; this.stickKnob = h('div'); this.stickKnob.id = 'knob';
     this.stickBase.append(this.stickKnob); touch.append(this.stickBase);
     const act = this.btn('o', 'Action', () => g.act(), touch); act.id = 'act'; this.el.act = act;
-    const pb = this.btn('o', 'Pump!', () => g.pump(), touch); pb.id = 'pumpbtn'; this.el.pumpbtn = pb;
+    const lb = h('button', 'btn o', `${ICON.sling}<span>LAUNCH</span>`); lb.id = 'launchbtn'; touch.append(lb);
+    const hold = (on: boolean) => (e: Event) => { e.preventDefault(); e.stopPropagation(); g.input.hold('launch', on); lb.classList.toggle('down', on); };
+    lb.addEventListener('pointerdown', hold(true)); lb.addEventListener('pointerup', hold(false));
+    lb.addEventListener('pointercancel', hold(false)); lb.addEventListener('pointerleave', hold(false));
+    lb.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
 
     r.querySelectorAll<HTMLElement>('[data-k]').forEach((e) => (this.el[e.dataset.k!] = e));
   }
@@ -122,7 +130,7 @@ export class UI {
     const go = h('button', 'btn go', returning ? 'Continue' : 'Set Sail!') as HTMLButtonElement;
     go.addEventListener('click', () => { s.classList.add('hide'); onGo(); });
     inner.append(go);
-    inner.append(h('div', 'help', `<span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> sail · <span class="key">E</span> steal / interact · <span class="key">1</span><span class="key">2</span><span class="key">3</span> gear · drag to look<br>On phones: left thumb steers, buttons on the right`));
+    inner.append(h('div', 'help', `Hold <span class="key">W</span> / <span class="key">Space</span> to pull the slingshot, release to launch · <span class="key">A</span><span class="key">D</span> aim · <span class="key">S</span> brake<br><span class="key">E</span> steal / interact · <span class="key">1</span><span class="key">2</span><span class="key">3</span> gear · drag to look · phones: left thumb aims, hold LAUNCH`));
     document.body.append(s);
   }
 
@@ -143,9 +151,14 @@ export class UI {
     this.el.shopBadge.classList.toggle('off', !canShop);
     this.set('shopBadge', canShop ? String(g.affordableCount()) : '');
     this.el.rebBadge.classList.toggle('off', !g.canRebirth());
-    this.el.pump.classList.toggle('on', g.training);
-    this.el.pumpbtn.classList.toggle('on', g.training);
-    if (g.training) this.el.mark.style.left = `${(g.pumpPhase * 100).toFixed(1)}%`;
+    const c = p.boat.charge, showSling = c > 0.02 || (g.training && performance.now() - this.slingSeen < 1500);
+    if (c > 0.02) this.slingSeen = performance.now();
+    this.el.sling.classList.toggle('on', showSling);
+    this.el.sling.classList.toggle('hot', c >= 0.86);
+    this.el.millhint.classList.toggle('on', g.training);
+    const fh = `${(c * 100).toFixed(1)}%`;
+    if (this.cache.slfill !== fh) { this.cache.slfill = fh; this.el.slfill.style.height = fh; this.el.sltick.style.bottom = fh; }
+    this.set('slpct', c > 0.02 ? `${Math.round(c * 100)}%` : '');
     this.el.vig.classList.toggle('on', g.chased);
     const pr = g.prompt;
     this.set('act', pr ? pr.text : 'Action', false);

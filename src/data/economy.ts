@@ -84,3 +84,12 @@ export function reachableArea(stat: number): number {
   return a;
 }
 export const petSellValue = (income: number) => income * 40;
+
+// ---- Slingshot drive: launch speed chosen so steady auto-fire averages statSpeed ----
+/** Average speed over one auto-fire cycle as a fraction of launch speed (hop time glides, water drags). */
+export function slingAvg(len: number, chargeTime = 0.7, hold = 0.12, drag = 0.62, grav = 22) {
+  const hop = (1.4 + 5.2) * Math.min(1.15, Math.max(0.5, 6.5 / len));
+  const T = chargeTime + hold, tAir = Math.min(T, (2 * hop) / grav);
+  const k = 0.2 * tAir + drag * (T - tAir) - Math.log(0.97);
+  return (1 - Math.exp(-k)) / k;
+}

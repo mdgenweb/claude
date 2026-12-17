@@ -1,6 +1,6 @@
 // Procedural WebAudio: ocean ambience, a bouncy shanty loop, and every SFX — no audio files.
 type Sfx = 'splash' | 'coin' | 'pop' | 'snatch' | 'hatch' | 'alarm' | 'bonk' | 'buy' | 'error' | 'tick' | 'perfect'
-  | 'caught' | 'roar' | 'boost' | 'lock' | 'whoosh' | 'click' | 'gift';
+  | 'caught' | 'roar' | 'boost' | 'lock' | 'whoosh' | 'click' | 'gift' | 'twang' | 'stretch';
 
 const NOTE = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 
@@ -71,6 +71,8 @@ export class Audio {
       case 'pop': this.tone('sine', 380, 980, t, 0.09, 0.5 * vol); break;
       case 'click': this.tone('sine', 900, 600, t, 0.04, 0.25 * vol); break;
       case 'snatch': this.hiss(t, 0.25, 0.35, 'highpass', 600, 4000); this.tone('sine', 500, 1200, t + 0.05, 0.12, 0.45); break;
+      case 'twang': this.tone('triangle', 150, 62, t, 0.28, 0.55 * vol); this.tone('sine', 640, 170, t, 0.12, 0.32 * vol); this.hiss(t, 0.05, 0.3 * vol, 'highpass', 2500, 6000); break;
+      case 'stretch': this.tone('sine', 180, 420, t, 0.55, 0.12 * vol); this.tone('triangle', 90, 210, t, 0.55, 0.08 * vol); break;
       case 'whoosh': this.hiss(t, 0.35, 0.3 * vol, 'bandpass', 500, 2500); break;
       case 'hatch': [72, 76, 79, 84].forEach((n, i) => this.tone('triangle', NOTE(n), NOTE(n), t + i * 0.09, 0.3, 0.32)); this.hiss(t, 0.2, 0.2, 'highpass', 2000, 6000); break;
       case 'gift': [79, 84, 88, 91].forEach((n, i) => this.tone('sine', NOTE(n), NOTE(n), t + i * 0.07, 0.35, 0.3)); break;

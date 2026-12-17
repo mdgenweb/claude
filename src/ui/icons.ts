@@ -2,6 +2,7 @@
 const S = (body: string, vb = '0 0 24 24') => `<svg viewBox="${vb}" fill="none" stroke="#123047" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
 
 export const ICON = {
+  sling: S('<path d="M12 22v-8" stroke-width="3"/><path d="M12 14 6 4M12 14l6-10" stroke-width="3"/><path d="M6 4c1 5 3.5 8 6 9.5 2.5-1.5 5-4.5 6-9.5" stroke="#ff6f59" stroke-width="1.8"/><rect x="9.6" y="11.6" width="4.8" height="3.4" rx="1.2" fill="#8a5a3c"/>'),
   bolt: S('<path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="#ffe066"/>'),
   coin: S('<circle cx="12" cy="12" r="9" fill="#ffd84f"/><path d="M12 7v10M9.5 9.5c0-1.2 1.1-2 2.5-2s2.5.8 2.5 2-1.1 1.8-2.5 2.2-2.5 1-2.5 2.3 1.1 2 2.5 2 2.5-.8 2.5-2" stroke-width="1.8"/>'),
   shop: S('<path d="M4 9h16l-1.5 11h-13z" fill="#fff8ec"/><path d="M8 9V7a4 4 0 0 1 8 0v2"/><path d="M3 9h18" />'),

@@ -87,13 +87,22 @@ canvas { display: block; }
 .pop { position: absolute; left: 0; top: 0; font: 26px 'Lilita One'; text-shadow: var(--outline); pointer-events: none; animation: popup 1s ease-out forwards; }
 @keyframes popup { 0% { opacity: 0; translate: 0 6px; scale: .6; } 15% { opacity: 1; scale: 1.15; } 30% { scale: 1; } 100% { opacity: 0; translate: 0 -60px; } }
 
-/* pump meter */
-#pump { position: absolute; bottom: 96px; left: 50%; transform: translateX(-50%); width: 300px; text-align: center; display: none; }
-#pump.on { display: block; }
-#pump .bar { position: relative; height: 22px; border-radius: 11px; border: 3px solid var(--ink); background: rgba(255, 248, 236, .9); overflow: hidden; margin-top: 4px; }
-#pump .zone { position: absolute; top: 0; bottom: 0; left: 42%; width: 16%; background: var(--green); }
-#pump .mark { position: absolute; top: -2px; bottom: -2px; width: 8px; margin-left: -4px; background: var(--coral); border: 2px solid var(--ink); border-radius: 4px; }
-#pump .t { font-size: 17px; }
+/* slingshot power meter (vertical, gold PERFECT zone) */
+#sling { position: absolute; left: calc(50% + 150px); top: 50%; transform: translate(0, -50%) scale(.9); width: 58px; text-align: center; opacity: 0; transition: opacity .15s, transform .15s; pointer-events: none; }
+#sling.on { opacity: 1; transform: translate(0, -50%) scale(1); }
+#sling .lbl { font-size: 15px; margin-bottom: 4px; letter-spacing: 1px; }
+#sling .tube { position: relative; height: 210px; width: 44px; margin: 0 auto; border-radius: 22px; border: 4px solid var(--ink); background: rgba(255, 248, 236, .88); overflow: hidden; box-shadow: 0 5px 0 rgba(0, 0, 0, .25); }
+#sling .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(0deg, #3fd47a 0%, #b6e84a 45%, #ffd23f 75%, #ff8a3d 100%); background-size: 100% 210px; background-position: bottom; }
+#sling .gold { position: absolute; left: 0; right: 0; top: 0; height: 14%; border-bottom: 3px dashed #fff; background: repeating-linear-gradient(135deg, rgba(255, 210, 63, .55) 0 6px, rgba(255, 236, 150, .55) 6px 12px); display: grid; place-items: center; }
+#sling .gold span { font: 11px/1 'Lilita One', sans-serif; color: #7a4a00; letter-spacing: .5px; transform: rotate(-90deg); white-space: nowrap; }
+#sling .tick { position: absolute; left: -2px; right: -2px; height: 5px; margin-bottom: -2px; background: #fff; border: 2px solid var(--ink); border-radius: 3px; }
+#sling .pct { font-size: 18px; margin-top: 4px; min-height: 22px; }
+#sling.hot .tube { animation: slinghot .25s ease-in-out infinite alternate; border-color: #a86a00; }
+#sling.hot .fill { background: linear-gradient(0deg, #ffd23f, #fff3a8); }
+@keyframes slinghot { from { box-shadow: 0 5px 0 rgba(0,0,0,.25), 0 0 0 0 rgba(255, 210, 63, .9); } to { box-shadow: 0 5px 0 rgba(0,0,0,.25), 0 0 22px 6px rgba(255, 210, 63, .9); } }
+#millhint { position: absolute; bottom: 104px; left: 50%; transform: translateX(-50%); font-size: 18px; background: rgba(18, 48, 71, .55); padding: 6px 14px; border-radius: 14px; display: none; white-space: nowrap; }
+#millhint.on { display: block; }
+#millhint .g { color: #ffd23f; }
 
 /* vignette when chased */
 #vig { position: absolute; inset: 0; box-shadow: inset 0 0 140px 30px rgba(255, 40, 60, .55); opacity: 0; transition: opacity .3s; }
@@ -165,8 +174,9 @@ body.touch #stick { bottom: auto; top: calc(100% - 150px); }
 #knob { position: absolute; left: 30px; top: 30px; width: 60px; height: 60px; border-radius: 50%; background: rgba(255, 248, 236, .9); border: 3px solid var(--ink); }
 #act { position: absolute; right: 22px; bottom: 100px; width: 96px; height: 96px; border-radius: 50%; background: linear-gradient(#ffd75e, #f2a900); font-size: 18px; display: grid; place-items: center; text-align: center; line-height: 1; padding: 6px; }
 #act.off { opacity: .5; }
-#pumpbtn { position: absolute; right: 130px; bottom: 150px; width: 78px; height: 78px; border-radius: 50%; background: linear-gradient(#5ee08b, #23b35a); font-size: 18px; display: none; place-items: center; }
-#pumpbtn.on { display: grid; }
+#launchbtn { position: absolute; right: 132px; bottom: 150px; width: 104px; height: 104px; border-radius: 50%; background: linear-gradient(#ffb15e, #ff6f3c); font-size: 17px; display: grid; place-items: center; align-content: center; gap: 2px; touch-action: none; }
+#launchbtn svg { width: 38px; height: 38px; }
+#launchbtn.down { transform: scale(.92); filter: brightness(1.1); }
 
 /* start screen */
 #start { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 40%, rgba(255, 248, 236, .05), rgba(8, 30, 45, .55)); }

@@ -162,3 +162,87 @@ export class Wake {
     (this.mesh.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
   }
 }
+
+/** Expanding fading rings: launch shockwaves (upright, facing travel) and landing splashes (flat on water). */
+export class Rings {
+  readonly group = new THREE.Group();
+  private items: { m: THREE.Mesh; mat: THREE.MeshBasicMaterial; t: number; life: number; r0: number; r1: number }[] = [];
+  constructor(count = 14) {
+    const geo = new THREE.RingGeometry(0.82, 1, 40);
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+      const m = new THREE.Mesh(geo, mat);
+      m.visible = false; m.frustumCulled = false; m.renderOrder = 3;
+      this.group.add(m);
+      this.items.push({ m, mat, t: 0, life: 0, r0: 1, r1: 2 });
+    }
+  }
+  /** flat = lies on the water; otherwise upright facing `heading`. */
+  spawn(x: number, y: number, z: number, heading: number, flat: boolean, r0: number, r1: number, life: number, color = 0xffffff) {
+    const it = this.items.find((i) => i.t >= i.life) ?? this.items[0];
+    it.t = 0; it.life = life; it.r0 = r0; it.r1 = r1;
+    it.mat.color.setHex(color);
+    it.m.position.set(x, y, z);
+    if (flat) it.m.rotation.set(-Math.PI / 2, 0, 0); else it.m.rotation.set(0, heading, 0);
+    it.m.visible = true;
+  }
+  update(dt: number) {
+    for (const it of this.items) {
+      if (it.t >= it.life) { it.m.visible = false; continue; }
+      it.t += dt;
+      const k = Math.min(1, it.t / it.life), e = 1 - Math.pow(1 - k, 3);
+      const r = it.r0 + (it.r1 - it.r0) * e;
+      it.m.scale.set(r, r, r);
+      it.mat.opacity = (1 - k) * 0.85;
+    }
+  }
+}
+
+/** Dotted aim line on the water while the slingshot is pulled: shows where the launch carries you. */
+export class AimLine {
+  readonly mesh: THREE.InstancedMesh;
+  readonly marker: THREE.Mesh;
+  private mat: THREE.MeshBasicMaterial;
+  private mm: THREE.MeshBasicMaterial;
+  private o = new THREE.Object3D();
+  private c = new THREE.Color();
+  static readonly N = 18;
+  constructor() {
+    this.mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false });
+    const g = new THREE.CircleGeometry(0.42, 14); g.rotateX(-Math.PI / 2);
+    this.mesh = new THREE.InstancedMesh(g, this.mat, AimLine.N);
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(AimLine.N * 3), 3);
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.mesh.visible = false;
+    this.mm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+    const rg = new THREE.RingGeometry(0.9, 1.25, 32); rg.rotateX(-Math.PI / 2);
+    this.marker = new THREE.Mesh(rg, this.mm);
+    this.marker.frustumCulled = false; this.marker.renderOrder = 5; this.marker.visible = false;
+  }
+  /** dist: glide distance; hopAt: distance of the hop landing (0 = no hop). */
+  update(on: boolean, x: number, z: number, heading: number, start: number, dist: number, hopAt: number, gold: boolean, t: number) {
+    this.mesh.visible = on; this.marker.visible = on && hopAt > 0;
+    if (!on) return;
+    const fx = -Math.sin(heading), fz = -Math.cos(heading), N = AimLine.N;
+    const step = Math.max(1.2, dist / N);
+    const base = gold ? 0xffd23f : 0xffffff;
+    for (let i = 0; i < N; i++) {
+      const d = start + (i + ((t * 3) % 1)) * step;
+      const px = x + fx * d, pz = z + fz * d;
+      this.o.position.set(px, heightAt(px, pz, t) + 0.42, pz);
+      const s = d - start > dist ? 0 : 1 - (i / N) * 0.55;
+      this.o.scale.setScalar(s);
+      this.o.updateMatrix();
+      this.mesh.setMatrixAt(i, this.o.matrix);
+      this.mesh.setColorAt(i, this.c.setHex(base));
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    if (hopAt > 0) {
+      const px = x + fx * (start + hopAt), pz = z + fz * (start + hopAt);
+      this.marker.position.set(px, heightAt(px, pz, t) + 0.45, pz);
+      const pulse = 1 + Math.sin(t * 10) * 0.08;
+      this.marker.scale.setScalar(pulse * (gold ? 1.25 : 1));
+      this.mm.color.setHex(base);
+    }
+  }
+}

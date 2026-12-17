@@ -1,4 +1,5 @@
-// Boat entity: arcade sailing physics, wave buoyancy (spring-damped), lean/plane, FX hooks, cargo display.
+// Boat entity: slingshot drive (pull back, aim, release -> launch + hop), glide drag, wave buoyancy,
+// squash/stretch, lean/plane, FX hooks, cargo display.
 import * as THREE from 'three';
 import { clamp, damp, wrapAngle } from '../core/math';
 import { boatById, type BoatDef, type BoatId } from '../data/boats';
@@ -12,6 +13,9 @@ export interface BoatFx { spray: Particles; glow: Particles }
 
 const tmp = new THREE.Vector3();
 
+/** Slingshot tuning. Steady auto-fire averages ~0.84 x launchSpeed (see economy LAUNCH_K). */
+export const SLING = { hold: 0.12, drag: 0.62, grav: 22, perfect: 0.86, perfectMult: 1.15 };
+
 export class Boat {
   def!: BoatDef;
   model!: BoatModel;
@@ -20,9 +24,19 @@ export class Boat {
   readonly wake: Wake;
   x = 0; z = 0; heading = 0; vx = 0; vz = 0; yawRate = 0;
   y = 0; vy = 0; pitch = 0; vp = 0; roll = 0; vr = 0;
+  /** >0 pulls the slingshot (value = charge at which it auto-fires; 1 = full + short hold); <0 brakes/reverses. */
   throttle = 0; steer = 0;
-  maxSpeed = 10;
-  accelMul = 1;
+  charge = 0;
+  launchSpeed = 12;
+  chargeTime = 0.7;
+  air = 0; vAir = 0;
+  sq = 0; vsq = 0;
+  launches = 0; lastLaunch = -9; lastPerfect = false;
+  onLaunch: ((charge: number, perfect: boolean) => void) | null = null;
+  onLand: ((impact: number) => void) | null = null;
+  /** AI boats only fire on their own thresholds; letting go never fires a half pull. */
+  autoOnly = false;
+  private full = 0; private queued = false; private spin = 0;
   rooted = 0; // seconds remaining caught in a snare net
   stun = 0;
   boost = 0;
@@ -46,12 +60,14 @@ export class Boat {
   }
 
   get speed() { return Math.hypot(this.vx, this.vz); }
+  get maxSpeed() { return this.launchSpeed; }
+  get pulling() { return this.charge > 0; }
   get forwardSpeed() { return -Math.sin(this.heading) * this.vx - Math.cos(this.heading) * this.vz; }
   fwd(out = tmp) { return out.set(-Math.sin(this.heading), 0, -Math.cos(this.heading)); }
 
   place(x: number, z: number, heading: number) {
     this.x = x; this.z = z; this.heading = heading; this.vx = this.vz = this.yawRate = 0;
-    this.y = heightAt(x, z, this.t); this.vy = 0;
+    this.y = heightAt(x, z, this.t); this.vy = 0; this.air = this.vAir = 0; this.charge = 0; this.full = 0;
   }
 
   /** Arrange cargo meshes on deck in a little grid. */
@@ -63,6 +79,15 @@ export class Boat {
       m.position.set(n > 1 ? (col - 0.5) * sp : 0, row * 0.15, row * sp * 0.9);
       this.cargoGroup.add(m);
     });
+  }
+
+  /** Catapulted by a protector: big arcing flight with a spin, no control until it lands. */
+  fling(nx: number, nz: number, speed: number, up: number) {
+    this.vx = nx * speed; this.vz = nz * speed;
+    this.vAir = up; this.air = Math.max(this.air, 0.05);
+    this.spin = (Math.random() > 0.5 ? 1 : -1) * (Math.PI * 2) / Math.max(0.5, (2 * up) / SLING.grav);
+    this.stun = Math.max(this.stun, (2 * up) / SLING.grav + 0.35);
+    this.charge = 0; this.full = 0; this.queued = false;
   }
 
   knock(nx: number, nz: number, strength: number, stun = 0) {
@@ -83,22 +108,47 @@ export class Boat {
     this.rooted = Math.max(0, this.rooted - dt);
     if (this.rooted > 0) { this.vx *= Math.exp(-6 * dt); this.vz *= Math.exp(-6 * dt); }
     this.boost = Math.max(0, this.boost - dt);
-    const vmax = this.maxSpeed * (this.boost > 0 ? 1.45 : 1);
+    if (!ctl) { this.charge = 0; this.full = 0; this.queued = false; }
     const th = this.throttle * ctl;
-    if (th > 0) vF += d.accel * this.accelMul * th * dt * Math.max(0, 1 - vF / vmax) * 1.6;
-    else if (th < 0) vF += d.accel * th * dt * 0.6 * Math.max(0, 1 + vF / (vmax * 0.35));
-    vF *= Math.exp(-(th === 0 ? 0.55 : 0.12) * dt);
-    if (vF > vmax * 1.02) vF = damp(vF, vmax, 3, dt);
+    // --- slingshot: pull back, auto-fire at the requested charge (or full + hold), release fires ---
+    const pulling = th > 0.05;
+    if (pulling) {
+      this.charge = Math.min(1, this.charge + dt / (this.chargeTime * (this.boost > 0 ? 0.55 : 1)));
+      const auto = th >= 0.99 ? 1 : th;
+      if (this.charge >= auto - 1e-6) {
+        this.full += dt;
+        if ((auto < 1 || this.full >= SLING.hold) && this.air <= 0) vF = this.fire(vF, auto >= 1);
+      }
+    } else if (this.charge > 0) {
+      if (this.charge > 0.1 && !this.autoOnly) this.queued = true; else { this.charge = 0; this.full = 0; }
+    }
+    if (this.queued && this.air <= 0) { this.queued = false; vF = this.fire(vF, false); }
+    // glide drag: launches decay smoothly; airborne hops barely slow down
+    const L0 = this.launchSpeed;
+    if (this.air > 0) vF *= Math.exp(-0.2 * dt);
+    else if (th < 0) vF = vF > 0.4 ? vF * Math.exp(-2.6 * dt) : damp(vF, 3.2 * th, 2.2, dt);
+    else { vF *= Math.exp(-SLING.drag * dt); if (!pulling && Math.abs(vF) < 2.5) vF = damp(vF, 0, 1.1, dt); }
+    if (vF > L0 * 1.7) vF = damp(vF, L0 * 1.7, 3, dt);
     vR *= Math.exp(-3.2 * dt);
-    const sf = clamp(Math.abs(vF) / Math.max(1, vmax), 0, 1);
-    const grip = clamp(0.35 + sf * 1.1, 0, 1.15) * (vF < -0.3 ? -1 : 1);
+    const sf = clamp(Math.abs(vF) / Math.max(1, L0), 0, 1);
+    const grip = clamp(0.62 + sf * 0.7, 0, 1.15) * (this.air > 0 ? 0.6 : 1) * (vF < -0.3 ? -1 : 1);
     this.yawRate = damp(this.yawRate, -this.steer * ctl * d.turn * grip, 5, dt);
-    this.heading = wrapAngle(this.heading + this.yawRate * dt);
-    // re-project velocity onto the new heading (keel bites)
-    const s2 = Math.sin(this.heading), c2 = Math.cos(this.heading);
-    this.vx = -s2 * vF + c2 * vR;
-    this.vz = -c2 * vF - s2 * vR;
-    this.x += this.vx * dt; this.z += this.vz * dt;
+    if (this.spin !== 0) {
+      // tumbling through the air: keep the flight path, spin the hull
+      const vx = this.vx * Math.exp(-0.15 * dt), vz = this.vz * Math.exp(-0.15 * dt);
+      this.heading = wrapAngle(this.heading + this.spin * dt);
+      this.vx = vx; this.vz = vz;
+      this.x += this.vx * dt; this.z += this.vz * dt;
+      if (this.air <= 0) this.spin = 0;
+      vF = this.forwardSpeed; vR = 0;
+    } else this.heading = wrapAngle(this.heading + this.yawRate * dt);
+    if (this.spin === 0) {
+      // re-project velocity onto the new heading (keel bites)
+      const s2 = Math.sin(this.heading), c2 = Math.cos(this.heading);
+      this.vx = -s2 * vF + c2 * vR;
+      this.vz = -c2 * vF - s2 * vR;
+      this.x += this.vx * dt; this.z += this.vz * dt;
+    }
 
     // collisions with land SDF
     const r = d.radius;
@@ -129,7 +179,21 @@ export class Boat {
     const ty = hc + lift - 0.02;
     this.vy += ((ty - this.y) * 38 - this.vy * 7.5) * dt;
     this.y += this.vy * dt;
-    const tp = Math.atan2(hb - hs, L * 2) * (lift > 0.5 ? 0.3 : 1) + m.plane * sf * sf;
+    if (this.air > 0) {
+      this.vAir -= SLING.grav * dt; this.air += this.vAir * dt;
+      if (this.air <= 0) {
+        const imp = -this.vAir;
+        this.air = 0; this.vAir = 0;
+        this.vy -= imp * 0.32; this.vsq -= imp * 0.22; this.vp -= imp * 0.05;
+        this.vx *= 0.97; this.vz *= 0.97;
+        this.onLand?.(imp);
+      }
+    }
+    const sqT = pulling ? -0.07 * this.charge : 0;
+    this.vsq += ((sqT - this.sq) * 240 - this.vsq * 13) * dt; this.sq += this.vsq * dt;
+    m.root.scale.set(1 - this.sq * 0.45, 1 - this.sq * 0.3, 1 + this.sq);
+    const tp = this.air > 0 ? clamp(this.vAir * 0.035, -0.18, 0.24)
+      : Math.atan2(hb - hs, L * 2) * (lift > 0.5 ? 0.3 : 1) + m.plane * sf * sf + (pulling ? 0.05 * this.charge : 0);
     this.vp += ((tp - this.pitch) * 30 - this.vp * 7) * dt;
     this.pitch += this.vp * dt;
     const lean = this.yawRate * Math.abs(vF) * 0.035;
@@ -137,13 +201,29 @@ export class Boat {
     this.vr += ((tr - this.roll) * 26 - this.vr * 6) * dt;
     this.roll += this.vr * dt;
 
-    this.group.position.set(this.x, this.y, this.z);
+    this.group.position.set(this.x, this.y + this.air, this.z);
     this.group.rotation.set(this.pitch, this.heading, this.roll);
 
-    m.update({ t, dt, speed: vF, sf, throttle: th, steer: this.steer * ctl, yaw: this.yawRate, lean, wind: 1 });
+    m.update({ t, dt, speed: vF, sf, throttle: pulling ? this.charge : th < 0 ? th : Math.max(0, sf - 0.2), steer: this.steer * ctl, yaw: this.yawRate, lean, wind: 1, charge: this.charge, air: this.air });
     this.cargoGroup.children.forEach((o, i) => { o.rotation.z = Math.sin(t * 3 + i) * 0.08; o.position.y = Math.floor(i / 2) * 0.15 + Math.abs(Math.sin(t * 2.5 + i)) * 0.05; });
 
     this.emitFx(dt, sf, vF);
+  }
+
+  /** Release the slingshot: speed jumps to the launch speed (charge-scaled), hop + stretch kick. */
+  private fire(vF: number, auto: boolean) {
+    const c = this.charge;
+    const perfect = !auto && c >= SLING.perfect;
+    const mult = perfect ? SLING.perfectMult : c >= 0.999 ? 1 : 0.22 + 0.74 * c;
+    const target = this.launchSpeed * mult * (this.boost > 0 ? 1.3 : 1);
+    const nv = vF >= target ? vF + target * 0.04 : target;
+    if (c > 0.5) { this.vAir = (1.4 + 5.2 * c) * clamp(6.5 / this.def.length, 0.5, 1.15); this.air = 0.01; }
+    this.vsq += 2.4 * (0.4 + c);
+    this.vp += 1.2 * c;
+    this.charge = 0; this.full = 0;
+    this.launches++; this.lastLaunch = this.t; this.lastPerfect = perfect;
+    this.onLaunch?.(c, perfect);
+    return nv;
   }
 
   private toWorld(v: THREE.Vector3, out = tmp) { return out.copy(v).applyMatrix4(this.group.matrixWorld); }
@@ -151,7 +231,7 @@ export class Boat {
   private emitFx(dt: number, sf: number, vF: number) {
     const m = this.model, sp = this.fx.spray;
     this.group.updateMatrixWorld();
-    const spd = Math.abs(vF);
+    const spd = this.air > 0.12 ? 0 : Math.abs(vF);
     this.sprayT += dt * spd * 2.2;
     const lift = m.lift(sf) > 0.8;
     while (this.sprayT > 1) {
@@ -192,6 +272,6 @@ export class Boat {
 
   updateWake(dt: number, t: number) {
     const st = this.toWorld(this.model.stern);
-    this.wake.update(dt, t, st.x, st.z, -Math.sin(this.heading), -Math.cos(this.heading), this.forwardSpeed, this.model.beam);
+    this.wake.update(dt, t, st.x, st.z, -Math.sin(this.heading), -Math.cos(this.heading), this.air > 0.25 ? 0 : this.forwardSpeed, this.model.beam);
   }
 }

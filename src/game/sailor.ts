@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { WORLD } from '../core/config';
 import type { BoatId } from '../data/boats';
-import { cargoSlow, statSpeed } from '../data/economy';
+import { cargoSlow, slingAvg, statSpeed } from '../data/economy';
 import { Boat, type BoatFx } from '../entities/boat';
 import type { Scheme } from '../entities/boatModels';
 import type { CaptainLook } from '../entities/captain';
@@ -57,11 +57,10 @@ export class Sailor implements Chaser {
 
   setBoat(id: BoatId) { this.boat.setBoat(id); this.refresh(); }
 
-  /** Top speed from the effective Speed stat, small boat bonus, cargo weight slowdown. */
+  /** Slingshot launch speed: average cruise = Power curve + small boat bonus, minus cargo weight. */
   applySpeed() {
     const d = this.boat.def;
-    const v = (statSpeed(this.stat) + (d.speed - 11) * 0.2) * cargoSlow(this.cargoKg, d.capacityKg);
-    this.boat.maxSpeed = v;
-    this.boat.accelMul = Math.max(1, v / d.speed);
+    const cruise = (statSpeed(this.stat) + (d.speed - 11) * 0.2) * cargoSlow(this.cargoKg, d.capacityKg);
+    this.boat.launchSpeed = cruise / slingAvg(d.length, this.boat.chargeTime);
   }
 }

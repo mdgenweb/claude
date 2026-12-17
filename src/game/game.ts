@@ -14,7 +14,8 @@ import { PLAYER_SCHEME, type Scheme } from '../entities/boatModels';
 import type { CaptainLook } from '../entities/captain';
 import { rainbowUniform } from '../entities/creatures';
 import { eggTime } from '../entities/eggs';
-import { Particles } from '../entities/fx';
+import { AimLine, Particles, Rings } from '../entities/fx';
+import { SLING } from '../entities/boat';
 import { Audio } from '../ui/audio';
 import { ICON } from '../ui/icons';
 import { itemName, UI } from '../ui/ui';
@@ -45,7 +46,6 @@ const RIVALS: { name: string; dock: string; scheme: Scheme; look: CaptainLook; c
   { name: 'Captain Kipper', dock: "Kipper's Dock", scheme: { a: 0xff9a3c, b: 0x3a8dff, sail: 0xfff8ec, sailB: 0xff9a3c, flag: 0x3a8dff }, look: { coat: 0xff9a3c, hat: 0x2a3a5a, trim: 0xffffff }, color: 0xff9a3c, roof: 0x3a8dff, k: 0.95, lock: 0.4, greed: 0.7 },
   { name: 'Sir Squall', dock: "Squall's Dock", scheme: { a: 0x2a3a5a, b: 0xc0c8d8, sail: 0xe8eef8, sailB: 0x2a3a5a, flag: 0xff4f6a }, look: { coat: 0x2a3a5a, hat: 0x111827, trim: 0xff4f6a }, color: 0xff4f6a, roof: 0x5a6a8a, k: 1.25, lock: 0.55, greed: 0.85 },
 ];
-const PUMP_PERIOD = 1.1;
 
 export class Game {
   readonly renderer: THREE.WebGLRenderer;
@@ -62,6 +62,8 @@ export class Game {
   readonly signs: ZoneSign[];
   readonly spray = new Particles(1800);
   readonly glow = new Particles(500, true);
+  readonly rings = new Rings();
+  readonly aim = new AimLine();
   readonly save: Save;
   readonly player: Sailor;
   readonly rivals: Rival[] = [];
@@ -70,7 +72,7 @@ export class Game {
   readonly input: Input;
   time = 0;
   started = false;
-  training = false; pumpPhase = 0; private pumpBonus = 1; private pumped = false; private trainT = 0;
+  training = false;
   chased = false;
   prompt: Prompt | null = null;
   objective = { text: '', target: null as THREE.Vector3 | null };
@@ -113,7 +115,7 @@ export class Game {
     for (const s of this.signs) this.scene.add(s.group);
     this.harbor = buildHarbor();
     this.scene.add(this.harbor.group);
-    this.scene.add(this.spray.points, this.glow.points);
+    this.scene.add(this.spray.points, this.glow.points, this.rings.group, this.aim.mesh, this.aim.marker);
     this.spray.setScale(innerHeight); this.glow.setScale(innerHeight);
     const fx = { spray: this.spray, glow: this.glow };
 
@@ -168,6 +170,50 @@ export class Game {
   private addSailor(s: Sailor) {
     this.scene.add(s.boat.group, s.boat.wake.mesh);
     s.boat.onImpact = (v) => { if (s === this.player) { this.audio.play('bonk', Math.min(1, v / 8)); if (this.save.settings.shake) this.cam.shake(Math.min(1.2, v * 0.12)); } };
+    s.boat.onLaunch = (c, perfect) => this.onLaunch(s, c, perfect);
+    s.boat.onLand = (imp) => this.onLand(s, imp);
+  }
+
+  /** Slingshot release: shockwave ring + water blast at the stern, camera punch, Mill training gain. */
+  private onLaunch(s: Sailor, c: number, perfect: boolean) {
+    const b = s.boat, me = s === this.player;
+    const near = Math.abs(b.z - this.camera.position.z) < 160;
+    if (!near) return;
+    b.group.updateMatrixWorld();
+    const st = this.tmp.copy(b.model.stern).applyMatrix4(b.group.matrixWorld);
+    const fx = -Math.sin(b.heading), fz = -Math.cos(b.heading);
+    if (c > 0.35) {
+      this.rings.spawn(st.x, st.y + 0.8, st.z, b.heading, false, 0.8 + b.model.beam * 0.3, 2.6 + b.model.beam * 0.9 * c, 0.38, perfect ? 0xffd23f : 0xffffff);
+      this.spray.burst(st.x, Math.max(0.2, st.y), st.z, Math.round(10 + 16 * c), 3 + 4 * c, { size: 0.55 + c * 0.35, life: 0.7, up: 2.5 + 2 * c, color: 0xffffff });
+      for (let i = 0; i < 6 * c; i++) this.spray.emit(st.x, st.y + 0.3, st.z, -fx * (6 + Math.random() * 5) + (Math.random() - 0.5) * 3, 2 + Math.random() * 3, -fz * (6 + Math.random() * 5) + (Math.random() - 0.5) * 3, { size: 0.6, life: 0.7, grav: 9, drag: 1.4, color: 0xf2fbff });
+    }
+    if (!me) { if (c > 0.6 && Math.hypot(b.x - this.player.x, b.z - this.player.z) < 40) this.audio.play('twang', 0.35); return; }
+    this.audio.play('twang', 0.45 + 0.55 * c);
+    if (c > 0.6) this.audio.play('whoosh', 0.5 * c);
+    this.cam.kick(c * (perfect ? 1.25 : 1));
+    if (perfect) {
+      this.audio.play('perfect', 0.7);
+      this.ui.popup('PERFECT!', b.x, b.y + 4.5, b.z, this.camera, '#ffd23f', 26);
+    }
+    if (this.training) {
+      const pb = this.playerBase;
+      pb.training = 1;
+      const gain = millGainPerSec(this.save.mill) * 0.8 * c * c * rebirthTrainMult(this.save.rebirths) * (perfect ? 3 : 1);
+      this.save.power += gain;
+      this.ui.popup(`+${fmt(gain)}`, b.x + (Math.random() - 0.5) * 3, b.y + 3.5, b.z, this.camera, perfect ? '#ffe066' : '#ffffff', perfect ? 34 : 24);
+      this.audio.play('tick', 0.6);
+    }
+  }
+
+  /** Hop landing: flat splash ring + side sheets of spray. */
+  private onLand(s: Sailor, imp: number) {
+    const b = s.boat;
+    if (Math.abs(b.z - this.camera.position.z) > 160) return;
+    const w = b.model.beam * 0.6;
+    this.rings.spawn(b.x, b.y + 0.12, b.z, 0, true, w, w + 2.5 + imp * 0.5, 0.55, 0xffffff);
+    const c = Math.cos(b.heading), sn = Math.sin(b.heading);
+    for (const side of [-1, 1]) this.spray.burst(b.x + c * side * w, Math.max(0.2, b.y), b.z - sn * side * w, Math.round(6 + imp * 2), 2.5 + imp * 0.4, { size: 0.5, life: 0.6, up: 1.5 + imp * 0.35, color: 0xffffff });
+    if (s === this.player) { this.audio.play('splash', Math.min(1, 0.3 + imp * 0.1)); if (imp > 5 && this.save.settings.shake) this.cam.shake(0.18); }
   }
   private placeAtDock(s: Sailor, b: Base) {
     const c = b.center(this.tmp);
@@ -240,16 +286,6 @@ export class Game {
 
   // ---------- actions (UI + keys) ----------
   act() { if (this.prompt) this.prompt.run(); }
-  pump() {
-    if (!this.training || this.pumped) return;
-    this.pumped = true;
-    const p = this.player.boat;
-    if (this.pumpPhase > 0.4 && this.pumpPhase < 0.6) {
-      this.pumpBonus = 3;
-      this.ui.popup('PERFECT!', p.x, p.y + 5, p.z, this.camera, '#ffe066', 30);
-      this.audio.play('perfect');
-    } else { this.ui.popup('miss', p.x, p.y + 4, p.z, this.camera, '#cfe8ff', 18); this.audio.play('click'); }
-  }
   tool(n: number) {
     if (!this.started || this.ui.panel) return;
     const p = this.player, b = p.boat;
@@ -452,14 +488,18 @@ export class Game {
     const wildEggs = s.cargo.filter((i) => i.k === 'egg' && this.wild.eggHome.has(i.uid));
     const drop = fromNest.length ? fromNest : wildEggs.slice(-1);
     for (const it of drop) this.dropItem(s, it.uid);
+    // catapulted back toward the harbor, like being thrown out of the area
     const dx = s.x - p.x, dz = s.z - p.z, d = Math.hypot(dx, dz) || 1;
-    s.boat.knock(dx / d, dz / d, 9, 0.8);
-    this.spray.burst(s.x, 1, s.z, 26, 6, { size: 0.7, life: 0.8, up: 5 });
+    let fx = dx / d, fz = dz / d + 1.4; const fl = Math.hypot(fx, fz); fx /= fl; fz /= fl;
+    s.boat.fling(fx, fz, 26 + Math.random() * 6, 10);
+    this.spray.burst(s.x, 1, s.z, 30, 7, { size: 0.8, life: 0.9, up: 6 });
+    this.rings.spawn(s.x, s.boat.y + 0.2, s.z, 0, true, 1.5, 9, 0.6, 0xffffff);
     if (s === this.player) {
-      this.audio.play('caught');
+      this.audio.play('caught'); this.audio.play('whoosh');
+      this.ui.popup('FLUNG!', s.x, s.boat.y + 5, s.z, this.camera, '#ff6f59', 34);
       if (this.save.settings.shake) this.cam.shake(1);
       this.ui.toast(drop.length ? `The ${BIOMES[p.nest.spot.biome].guardian.name} caught you! Egg dropped.` : `The ${BIOMES[p.nest.spot.biome].guardian.name} rammed you!`, 'bad', ICON.alarm);
-      if (drop.length && this.statNow() < BIOMES[p.nest.spot.biome].req) this.ui.toast(`Train at your Current Mill: this area needs ⚡${fmt(BIOMES[p.nest.spot.biome].req)} Speed.`, '', ICON.bolt, 4500);
+      if (drop.length && this.statNow() < BIOMES[p.nest.spot.biome].req) this.ui.toast(`Train at your Current Mill: this area needs ${fmt(BIOMES[p.nest.spot.biome].req)} Power.`, '', ICON.sling, 4500);
     }
   }
 
@@ -554,7 +594,8 @@ export class Game {
     this.updateNets(dt);
     this.timers(dt);
     this.updateObjective(dt);
-    this.spray.update(dt); this.glow.update(dt);
+    this.spray.update(dt); this.glow.update(dt); this.rings.update(dt);
+    this.updateAim();
 
     if (this.started) {
       this.cam.intro = damp(this.cam.intro, 0, 1.6, dt);
@@ -585,6 +626,20 @@ export class Game {
 
   render() { this.renderer.render(this.scene, this.camera); }
 
+  /** Predicted glide of the current pull, drawn as dots on the water (gold inside the PERFECT window). */
+  private updateAim() {
+    const b = this.player.boat, c = b.charge;
+    const on = this.started && c > 0.04 && !this.ui.panel;
+    if (!on) { this.aim.update(false, 0, 0, 0, 0, 0, 0, false, this.time); return; }
+    const gold = c >= SLING.perfect;
+    const v0 = b.launchSpeed * (gold ? SLING.perfectMult : 0.22 + 0.74 * c);
+    const hop = c > 0.5 ? (1.4 + 5.2 * c) * clamp(6.5 / b.def.length, 0.5, 1.15) : 0;
+    const tAir = (2 * hop) / SLING.grav;
+    const hopAt = v0 * tAir;
+    const dist = Math.min(70, hopAt + (v0 * Math.exp(-0.2 * tAir)) / SLING.drag * 0.8);
+    this.aim.update(true, b.x, b.z, b.heading, b.def.length * 0.5 + 1, dist, hopAt, gold, this.time);
+  }
+
   private apNav = navState();
   /** Steering toward a goal with obstacle avoidance (tests, auto-sail). */
   autopilot(gx: number, gz: number) {
@@ -601,52 +656,39 @@ export class Game {
     if (this.started && !this.ui.panel) {
       const ax = inp.axes(); th = ax.throttle; st = ax.steer;
       if (inp.stick.mag > 0.15) {
+        // stick aims (camera-relative); pushed far it keeps the slingshot firing like holding W
         const yaw = this.cam.yaw, f = -inp.stick.y, r = inp.stick.x;
         const dx = -Math.sin(yaw) * f + Math.cos(yaw) * r, dz = -Math.cos(yaw) * f - Math.sin(yaw) * r;
         const delta = wrapAngle(Math.atan2(-dx, -dz) - b.heading);
         st = clamp(-delta * 2.2, -1, 1);
-        th = inp.stick.mag * (Math.abs(delta) > 2.3 ? 0.45 : 1);
+        if (th === 0 && inp.stick.mag > 0.6 && Math.abs(delta) < 1.2) th = 1;
       }
       if (inp.consume('interact')) this.act();
       if (inp.consume('tool1')) this.tool(1);
       if (inp.consume('tool2')) this.tool(2);
       if (inp.consume('tool3')) this.tool(3);
-      if (inp.consume('pump')) this.pump();
       if (inp.consume('shop')) this.ui.open('shop');
       if (inp.consume('index')) this.ui.open('index');
       if (inp.consume('pets')) this.ui.open('pets');
       if (inp.consume('cargo')) this.ui.open('market');
     }
+    if (th > 0.05 && b.charge === 0 && this.started) this.audio.play('stretch', 0.8);
     b.throttle = th; b.steer = st;
     void dt;
   }
 
-  /** Current Mill: hold forward against the current; +Speed every half second; Space on the beat ×3. */
+  /** Current Mill: the channel current holds you in place; every slingshot launch here trains Power (PERFECT x3). */
   private mill(dt: number) {
     const pb = this.playerBase, p = this.player, b = p.boat, M = DOCK.mill;
     const inMill = pb.inMill(b.x, b.z);
     this.training = inMill && this.started;
-    this.pumpPhase = (this.time % PUMP_PERIOD) / PUMP_PERIOD;
-    if (this.pumpPhase < 0.1) this.pumped = false;
-    if (!inMill) { this.trainT = 0; return; }
+    if (!inMill) return;
     const cx = pb.world(M.u, 0, 0, this.tmp).x;
     b.x = damp(b.x, cx, 3, dt);
     b.heading = dampAngle(b.heading, Math.PI, 2.5, dt);
     b.vz -= 7 * dt;
     const hold = pb.spot.z + M.v0 + 9;
-    if (b.z > hold) b.z = hold;
-    if (b.throttle > 0.2 && b.forwardSpeed > 1.5) {
-      pb.training = 1;
-      this.trainT += dt;
-      if (this.trainT >= 0.5) {
-        this.trainT -= 0.5;
-        const gain = millGainPerSec(this.save.mill) * 0.5 * rebirthTrainMult(this.save.rebirths) * this.pumpBonus;
-        this.save.power += gain;
-        this.ui.popup(`+${fmt(gain)}`, b.x + (Math.random() - 0.5) * 3, b.y + 3.5, b.z, this.camera, this.pumpBonus > 1 ? '#ffe066' : '#ffffff', this.pumpBonus > 1 ? 32 : 24);
-        this.audio.play('tick', 0.6);
-        this.pumpBonus = 1;
-      }
-    }
+    if (b.z > hold) { b.z = hold; if (b.vz > 0) b.vz *= 0.5; }
   }
 
   /** Locked docks: the bubble boom stops other captains at the basin mouth. */

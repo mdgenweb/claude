@@ -35,7 +35,11 @@ export class Rival {
   chaseT = 0;
   private goal = new THREE.Vector3();
   private stuck = 0; private reverse = 0; private dt = 1 / 60; private nav = navState();
+  /** Charge at which this captain releases: 1 = waits for full + hold, <1 = skilled PERFECT shots. */
+  private shot = 1;
   constructor(readonly s: Sailor, readonly base: Base, readonly k: number, readonly lockChance: number, readonly greed: number) {
+    s.boat.autoOnly = true;
+    this.shot = k > 1 ? 0.93 : k > 0.9 ? 0.97 : 1;
     this.timer = 2 + Math.random() * 6;
     this.raidCd = 100 + Math.random() * 90;
   }
@@ -165,8 +169,8 @@ export class Rival {
       return;
     }
     b.steer = clamp(-delta * 2.2, -1, 1);
-    b.throttle = dist < arrive ? 0 : Math.abs(delta) > 1.7 ? 0.35 : dist < arrive + 10 ? 0.55 : 1;
-    if (b.throttle > 0.3 && b.speed < 0.8) { this.stuck += this.dt; if (this.stuck > 2.2) { this.stuck = 0; this.reverse = 1.1; } }
+    b.throttle = dist < arrive ? 0 : Math.abs(delta) > 1.1 ? 0 : dist < arrive + 10 ? 0.55 : Math.abs(delta) > 0.5 ? 0.7 : this.shot;
+    if (Math.abs(delta) < 1.1 && dist > arrive && b.speed < 0.8) { this.stuck += this.dt; if (this.stuck > 2.2) { this.stuck = 0; this.reverse = 1.1; } }
     else this.stuck = 0;
   }
 }
