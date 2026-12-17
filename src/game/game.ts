@@ -29,6 +29,7 @@ import { setShoreSampler } from '../world/waves';
 import { Base, itemMesh } from './base';
 import { FollowCam } from './camera';
 import { Input } from './input';
+import { avoid, navState } from './nav';
 import { Rival, type RivalCtx, type RivalHooks } from './rivals';
 import { Sailor } from './sailor';
 import { loadSave, wipeSave, writeSave, type Item, type PetItem, type Save, type Settings } from './state';
@@ -583,6 +584,15 @@ export class Game {
   }
 
   render() { this.renderer.render(this.scene, this.camera); }
+
+  private apNav = navState();
+  /** Steering toward a goal with obstacle avoidance (tests, auto-sail). */
+  autopilot(gx: number, gz: number) {
+    const b = this.player.boat;
+    const [dx, dz] = avoid(this.land, b.x, b.z, gx - b.x, gz - b.z, b.def.radius, b.def.radius + 6 + Math.abs(b.forwardSpeed) * 0.55, this.apNav, 1 / 30);
+    const d = wrapAngle(Math.atan2(-dx, -dz) - b.heading);
+    return { throttle: Math.abs(d) > 1.8 ? 0.4 : 1, steer: clamp(-d * 2.2, -1, 1) };
+  }
 
   private controls(dt: number) {
     const b = this.player.boat, inp = this.input;

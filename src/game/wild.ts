@@ -9,6 +9,7 @@ import { buildEgg } from '../entities/eggs';
 import type { Land } from '../world/land';
 import type { NestSpot } from '../world/layout';
 import { heightAt } from '../world/waves';
+import { avoid, navState } from './nav';
 import type { EggItem } from './state';
 
 export type PMode = 'sleep' | 'alert' | 'chase' | 'return' | 'stunned';
@@ -118,16 +119,10 @@ export class Protector {
     return caught;
   }
 
+  private nav = navState();
   private steerTo(tx: number, tz: number, top: number, dt: number, land: Land) {
-    let hd = Math.atan2(-(tx - this.x), -(tz - this.z));
-    // whisker avoidance around islets / props
-    const look = this.radius + 3 + this.speed * 0.35;
-    const fx = -Math.sin(hd), fz = -Math.cos(hd);
-    if (land.sample(this.x + fx * look, this.z + fz * look) < this.radius + 0.8) {
-      const l = land.sample(this.x + (fx * 0.7 - fz * 0.7) * look, this.z + (fz * 0.7 + fx * 0.7) * look);
-      const rr = land.sample(this.x + (fx * 0.7 + fz * 0.7) * look, this.z + (fz * 0.7 - fx * 0.7) * look);
-      hd += l > rr ? 0.9 : -0.9;
-    }
+    const [dx, dz] = avoid(land, this.x, this.z, tx - this.x, tz - this.z, this.radius, this.radius + 5 + this.speed * 0.45, this.nav, dt);
+    const hd = Math.atan2(-dx, -dz);
     this.heading = turn(this.heading, hd, 3.2, dt);
     this.speed = Math.min(top, this.speed + top * 0.55 * dt);
     this.x += -Math.sin(this.heading) * this.speed * dt;

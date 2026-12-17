@@ -5,6 +5,7 @@ import { BOATS } from '../data/boats';
 import { reachableArea } from '../data/economy';
 import type { Land } from '../world/land';
 import type { Base } from './base';
+import { avoid, navState } from './nav';
 import type { Sailor } from './sailor';
 import type { Nest, Wild } from './wild';
 
@@ -33,7 +34,7 @@ export class Rival {
   raidCd: number;
   chaseT = 0;
   private goal = new THREE.Vector3();
-  private stuck = 0; private reverse = 0; private dt = 1 / 60;
+  private stuck = 0; private reverse = 0; private dt = 1 / 60; private nav = navState();
   constructor(readonly s: Sailor, readonly base: Base, readonly k: number, readonly lockChance: number, readonly greed: number) {
     this.timer = 2 + Math.random() * 6;
     this.raidCd = 100 + Math.random() * 90;
@@ -154,15 +155,9 @@ export class Rival {
       const t = s.x / (s.x - gx), zc = s.z + (gz - s.z) * t;
       if (zc > SPINE.z0 && zc < SPINE.z1) { const zn = SPINE.z1 + 6, zs = SPINE.z0 - 6; gz = Math.abs(zc - zn) < Math.abs(zc - zs) ? zn : zs; gx = 0; }
     }
-    const dx = gx - s.x, dz = gz - s.z, dist = Math.hypot(dx, dz);
-    let hd = Math.atan2(-dx, -dz);
-    const look = s.radius + 5 + Math.abs(b.forwardSpeed) * 0.5;
-    const fx = -Math.sin(b.heading), fz = -Math.cos(b.heading);
-    if (c.land.sample(s.x + fx * look, s.z + fz * look) < s.radius + 1.2) {
-      const lx = fx * 0.7 - fz * 0.7, lz = fz * 0.7 + fx * 0.7, rx = fx * 0.7 + fz * 0.7, rz = fz * 0.7 - fx * 0.7;
-      const l = c.land.sample(s.x + lx * look, s.z + lz * look), r = c.land.sample(s.x + rx * look, s.z + rz * look);
-      hd = b.heading + (l > r ? 1.1 : -1.1);
-    }
+    const dist = Math.hypot(gx - s.x, gz - s.z);
+    const [ax, az] = avoid(c.land, s.x, s.z, gx - s.x, gz - s.z, s.radius, s.radius + 6 + Math.abs(b.forwardSpeed) * 0.55, this.nav, this.dt);
+    const hd = Math.atan2(-ax, -az);
     const delta = wrapAngle(hd - b.heading);
     if (this.reverse > 0) {
       this.reverse -= this.dt;

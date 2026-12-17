@@ -22,17 +22,7 @@ const { chromium } = require('playwright');
         g.snatch(g.player, n);
         let caught = false, t = 0;
         const has = () => g.player.cargo.some((i) => g.wild.eggHome.get(i.uid) === n);
-        const L = g.land;
-        g.input.axes = () => {
-          const fx = -Math.sin(b.heading), fz = -Math.cos(b.heading), look = 14;
-          let hd = Math.atan2(-(0 - b.x) * 0.3, -40);
-          if (L.sample(b.x + fx * look, b.z + fz * look) < b.def.radius + 2) {
-            const l = L.sample(b.x + (fx * 0.7 - fz * 0.7) * look, b.z + (fz * 0.7 + fx * 0.7) * look), r = L.sample(b.x + (fx * 0.7 + fz * 0.7) * look, b.z + (fz * 0.7 - fx * 0.7) * look);
-            hd = b.heading + (l > r ? 1.2 : -1.2);
-          }
-          let d = hd - b.heading; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-          return { throttle: 1, steer: Math.max(-1, Math.min(1, -d * 2.2)) };
-        };
+        g.input.axes = () => g.autopilot(b.x * 0.3, b.z + 60);
         for (; t < 40; t += 1 / 30) { g.step(1 / 30); if (!has()) { caught = true; break; } if (g.player.safe) break; }
         const pr = n.protector; out.push({ gap: Math.round(Math.hypot(pr.x - b.x, pr.z - b.z)), area, mode, stat: Math.round(g.statNow()), boat: +b.maxSpeed.toFixed(1), prot: +n.protector.top.toFixed(1), caught, t: +t.toFixed(1), safe: g.player.safe });
         n.protector.mode = 'return';
